@@ -1,0 +1,1044 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2867
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\paperw11900\paperh16840\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 Based on the latest MCP documentation and WordPress/WooCommerce API standards, I'll provide you with a comprehensive production-grade architecture and phased builder prompts for your MCP server project.[1][2][3]\
+\
+## 1. Project Architecture Overview\
+\
+### High-Level Architecture\
+\
+Your MCP server will act as a secure bridge following this flow:\
+\
+**LLM Client (Claude/Perplexity)** \uc0\u8596  **MCP Server (Node.js/TypeScript)** \u8596  **WordPress/WooCommerce REST APIs**\
+\
+### File Structure\
+```\
+wordpress-woocommerce-mcp/\
+\uc0\u9500 \u9472 \u9472  src/\
+\uc0\u9474    \u9500 \u9472 \u9472  index.ts                    # Main server entry point\
+\uc0\u9474    \u9500 \u9472 \u9472  server.ts                   # MCP server initialization\
+\uc0\u9474    \u9500 \u9472 \u9472  config/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  wordpress.config.ts     # WP connection settings\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  security.config.ts      # Security constants\
+\uc0\u9474    \u9500 \u9472 \u9472  auth/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  wordpress-auth.ts       # WP Application Password handler\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  jwt-handler.ts          # Optional JWT implementation\
+\uc0\u9474    \u9500 \u9472 \u9472  validators/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  input-validator.ts      # Input sanitization & validation\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  schema-validator.ts     # JSON schema validation\
+\uc0\u9474    \u9500 \u9472 \u9472  tools/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  woocommerce/\
+\uc0\u9474    \u9474    \u9474    \u9500 \u9472 \u9472  products.ts         # Product management tools\
+\uc0\u9474    \u9474    \u9474    \u9500 \u9472 \u9472  orders.ts           # Order management tools\
+\uc0\u9474    \u9474    \u9474    \u9492 \u9472 \u9472  customers.ts        # Customer management tools\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  wordpress/\
+\uc0\u9474    \u9474        \u9500 \u9472 \u9472  plugins.ts          # Plugin management tools\
+\uc0\u9474    \u9474        \u9500 \u9472 \u9472  settings.ts         # Site settings tools\
+\uc0\u9474    \u9474        \u9492 \u9472 \u9472  posts.ts            # Content management tools\
+\uc0\u9474    \u9500 \u9472 \u9472  services/\
+\uc0\u9474    \u9474    \u9500 \u9472 \u9472  wordpress-api.ts        # WP REST API client\
+\uc0\u9474    \u9474    \u9492 \u9472 \u9472  woocommerce-api.ts      # WC REST API client\
+\uc0\u9474    \u9492 \u9472 \u9472  utils/\
+\uc0\u9474        \u9500 \u9472 \u9472  error-handler.ts        # Centralized error handling\
+\uc0\u9474        \u9492 \u9472 \u9472  logger.ts               # Structured logging\
+\uc0\u9500 \u9472 \u9472  tests/\
+\uc0\u9474    \u9500 \u9472 \u9472  integration/                # API integration tests\
+\uc0\u9474    \u9492 \u9472 \u9472  security/                   # Security validation tests\
+\uc0\u9500 \u9472 \u9472  package.json\
+\uc0\u9500 \u9472 \u9472  tsconfig.json\
+\uc0\u9492 \u9472 \u9472  README.md\
+```\
+\
+### Logic Flow\
+\
+1. **MCP Client Request** \uc0\u8594  LLM sends tool call via stdio/SSE transport[3]\
+2. **Input Validation** \uc0\u8594  Server validates all parameters against strict schemas[4]\
+3. **Authentication** \uc0\u8594  Server authenticates with WordPress using Application Passwords or JWT[5][6]\
+4. **API Call** \uc0\u8594  Validated request forwarded to WordPress/WooCommerce REST API\
+5. **Response Processing** \uc0\u8594  Response sanitized and formatted per MCP protocol\
+6. **Return to Client** \uc0\u8594  Structured JSON-RPC 2.0 response sent back to LLM[2]\
+\
+***\
+\
+## 2. MCP Tool Definitions\
+\
+### WooCommerce Tools (Phase 2)\
+\
+#### Product Management\
+- **`create_product`** - Create new WooCommerce product with full specifications[7]\
+- **`update_product`** - Update existing product by ID\
+- **`delete_product`** - Remove product from catalog\
+- **`list_products`** - Retrieve products with filtering (status, category, stock)\
+- **`get_product`** - Get detailed product information by ID\
+- **`bulk_update_products`** - Batch update multiple products\
+\
+#### Order Management\
+- **`list_orders`** - Retrieve orders with filters (status, customer, date range)[8][7]\
+- **`get_order`** - Get complete order details by ID\
+- **`update_order_status`** - Change order status (processing, completed, refunded)\
+- **`create_refund`** - Process order refund\
+- **`add_order_note`** - Add internal note to order\
+\
+#### Customer Management\
+- **`list_customers`** - Retrieve customer list with filters\
+- **`get_customer`** - Get customer details and order history\
+- **`update_customer`** - Update customer information\
+- **`create_customer`** - Add new customer to database\
+\
+### WordPress Tools (Phase 3)\
+\
+#### Plugin Management\
+- **`list_plugins`** - Retrieve all installed plugins with status\
+- **`activate_plugin`** - Activate a plugin by slug\
+- **`deactivate_plugin`** - Deactivate a plugin\
+- **`install_plugin`** - Install plugin from WordPress repository\
+- **`update_plugin`** - Update plugin to latest version\
+- **`delete_plugin`** - Remove plugin completely\
+\
+#### Site Settings\
+- **`get_site_settings`** - Retrieve general site settings\
+- **`update_site_title`** - Update site title and tagline\
+- **`update_permalink_structure`** - Modify permalink settings\
+- **`get_site_health`** - Retrieve site health status\
+\
+#### Content Management\
+- **`create_post`** - Create new blog post/page\
+- **`update_post`** - Update existing content\
+- **`list_posts`** - Retrieve posts with filters\
+- **`delete_post`** - Remove post/page\
+\
+***\
+\
+## 3. Phased Builder Prompts for AI IDE\
+\
+### Phase 1: Scaffolding and Authentication Setup\
+\
+**Prompt 1.1: Initialize Project Structure**\
+```\
+Create a production-grade TypeScript MCP server project with the following specifications:\
+\
+1. Initialize Node.js project with TypeScript support\
+2. Install dependencies:\
+   - @modelcontextprotocol/sdk (latest version)\
+   - axios for HTTP requests\
+   - zod for schema validation\
+   - winston for logging\
+   - dotenv for environment configuration\
+\
+3. Create the following directory structure:\
+   - src/config, src/auth, src/validators, src/tools/woocommerce, src/tools/wordpress, src/services, src/utils\
+   - tests/integration, tests/security\
+\
+4. Configure tsconfig.json with:\
+   - target: ES2020\
+   - module: NodeNext\
+   - strict mode enabled\
+   - sourceMap enabled\
+   - outDir: ./dist\
+\
+5. Create .env.example file with these variables:\
+   - WORDPRESS_URL\
+   - WORDPRESS_USERNAME\
+   - WORDPRESS_APP_PASSWORD\
+   - MCP_TRANSPORT (stdio or sse)\
+   - LOG_LEVEL\
+\
+6. Add package.json scripts:\
+   - "build": "tsc"\
+   - "start": "node dist/index.js"\
+   - "dev": "tsx watch src/index.ts"\
+   - "test": "jest"\
+\
+Ensure all files follow best practices with proper error handling and TypeScript types.\
+```\
+\
+**Prompt 1.2: Implement WordPress Authentication Layer**\
+```\
+Create a secure WordPress authentication system in src/auth/wordpress-auth.ts with these requirements:\
+\
+1. Implement WordPressAuthHandler class that supports:\
+   - WordPress Application Passwords (primary method)\
+   - Basic Auth fallback\
+   - JWT token generation and validation (optional for future use)\
+\
+2. The class should have methods:\
+   - authenticateWithApplicationPassword(username: string, appPassword: string)\
+   - generateAuthHeaders(): Returns proper Authorization header\
+   - validateConnection(): Test WordPress REST API connectivity\
+   - refreshToken(): Handle token refresh if using JWT\
+\
+3. Security requirements:\
+   - Store credentials securely, never log passwords\
+   - Implement exponential backoff for failed auth attempts\
+   - Validate SSL certificates for HTTPS connections\
+   - Add request timeout handling (30 seconds default)\
+\
+4. Create src/config/wordpress.config.ts that loads:\
+   - WordPress site URL from environment\
+   - API version (default: wp/v2 for WordPress, wc/v3 for WooCommerce)\
+   - Connection pool settings\
+   - Rate limiting configuration (60 requests per minute default)\
+\
+5. Add comprehensive error handling with custom error types:\
+   - AuthenticationError\
+   - ConnectionError\
+   - InvalidCredentialsError\
+\
+6. Include JSDoc documentation for all public methods.\
+\
+Reference: WordPress Application Passwords were introduced in WordPress 5.6 and are the recommended authentication method for REST API access.\
+```\
+\
+**Prompt 1.3: Create MCP Server Core with Stdio Transport**\
+```\
+Implement the core MCP server in src/server.ts and src/index.ts following the official @modelcontextprotocol/sdk patterns:\
+\
+1. In src/server.ts, create MCPServer class that:\
+   - Initializes Server from @modelcontextprotocol/sdk/server/index.js\
+   - Configures StdioServerTransport for communication\
+   - Implements server info response with name: "wordpress-woocommerce-mcp" and version\
+   - Registers all tool handlers dynamically from tools/ directory\
+   - Implements graceful shutdown handling\
+\
+2. Server initialization should:\
+   - Load and validate environment variables\
+   - Initialize WordPress authentication\
+   - Test WordPress/WooCommerce API connectivity on startup\
+   - Set up structured logging with winston\
+   - Initialize input validators\
+\
+3. Implement tool registration system:\
+   - Create ToolRegistry class to manage tool definitions\
+   - Each tool should have: name, description, inputSchema (JSON Schema), handler function\
+   - Tools should be auto-discovered from tools/ directory\
+\
+4. Add comprehensive error handling:\
+   - Catch and format all errors per MCP protocol\
+   - Log errors with context (tool name, parameters, timestamp)\
+   - Return user-friendly error messages to LLM\
+   - Never expose sensitive information in error responses\
+\
+5. In src/index.ts:\
+   - Initialize server instance\
+   - Start stdio transport listener\
+   - Handle process signals (SIGINT, SIGTERM) for graceful shutdown\
+   - Log startup completion with connection details\
+\
+6. Add startup validation that checks:\
+   - WordPress site is reachable\
+   - Authentication credentials are valid\
+   - Required WordPress/WooCommerce versions are installed\
+   - All required REST API endpoints are available\
+\
+Ensure the server follows JSON-RPC 2.0 specification and handles all MCP lifecycle events properly.\
+```\
+\
+**Prompt 1.4: Implement Input Validation Layer**\
+```\
+Create a comprehensive input validation system in src/validators/ with these specifications:\
+\
+1. In src/validators/input-validator.ts, implement InputValidator class with methods:\
+   - sanitizeString(input: string): Remove potentially dangerous characters, HTML tags, SQL injection patterns\
+   - validateInteger(input: any, min?: number, max?: number): Ensure valid integer within range\
+   - validateEmail(input: string): Validate email format\
+   - validateUrl(input: string): Validate URL format and ensure it's not a file:// or javascript: protocol\
+   - validateSlug(input: string): Ensure valid WordPress slug (alphanumeric, dashes, underscores only)\
+   - validateProductId(input: any): Validate WooCommerce product ID\
+   - validateOrderId(input: any): Validate WooCommerce order ID\
+   - sanitizeFileName(input: string): Remove path traversal attempts (../, ..\\, etc.)\
+\
+2. Implement allowlist-based validation (not blocklist):\
+   - Define allowed character sets for each input type\
+   - Reject any input that doesn't match the allowlist\
+   - Example: Product slugs allow only [a-z0-9-_], reject everything else\
+\
+3. In src/validators/schema-validator.ts, create schema validation using Zod:\
+   - Define schemas for all tool parameters\
+   - Implement validateToolInput(toolName: string, input: unknown)\
+   - Create reusable schemas for common types (ProductInput, OrderInput, CustomerInput, etc.)\
+   - Add custom validation rules (e.g., price must be positive, stock quantity >= 0)\
+\
+4. Security-specific validations:\
+   - Prevent SQL injection: Check for SQL keywords, quotes, semicolons\
+   - Prevent XSS: Strip <script> tags, event handlers (onclick, onerror)\
+   - Prevent command injection: Block shell metacharacters (;, |, &, $, `, etc.)\
+   - Prevent path traversal: Block ../, ..\\, /etc/, c:\\, etc.\
+   - Prevent SSRF: Validate URLs are not localhost, 127.0.0.1, or internal IPs\
+\
+5. Add validation error reporting:\
+   - Create ValidationError class with specific error codes\
+   - Include field name and reason in error messages\
+   - Log all validation failures for security monitoring\
+   - Return sanitized error messages to clients (don't reveal internal validation logic)\
+\
+6. Implement rate limiting helpers:\
+   - Track requests per tool per minute\
+   - Implement sliding window rate limiting\
+   - Add configurable thresholds per tool type\
+\
+All validation should happen before any WordPress API call. Never trust LLM-generated input.\
+```\
+\
+***\
+\
+### Phase 2: WooCommerce Product & Order Management Tools\
+\
+**Prompt 2.1: Implement Product Management Tools**\
+```\
+Create complete WooCommerce product management tools in src/tools/woocommerce/products.ts:\
+\
+1. Implement these MCP tools following the official MCP tool pattern:\
+\
+   a) create_product:\
+      - Input schema: name (required), type (simple/variable/grouped), regular_price, sale_price, description, short_description, categories, images, stock_quantity, manage_stock, sku\
+      - Validate all inputs using InputValidator\
+      - POST to /wp-json/wc/v3/products\
+      - Handle image uploads (accept URLs or base64)\
+      - Return product ID and permalink\
+\
+   b) update_product:\
+      - Input schema: product_id (required), plus all fields from create_product (optional)\
+      - Validate product exists before updating\
+      - PUT to /wp-json/wc/v3/products/\{id\}\
+      - Support partial updates (only send changed fields)\
+\
+   c) list_products:\
+      - Input schema: per_page (default 10), page, status (publish/draft/pending), category, search, orderby, order\
+      - GET from /wp-json/wc/v3/products with query parameters\
+      - Implement pagination handling\
+      - Return summary (id, name, price, stock_status) not full objects\
+\
+   d) get_product:\
+      - Input schema: product_id (required)\
+      - GET from /wp-json/wc/v3/products/\{id\}\
+      - Return complete product details\
+\
+   e) delete_product:\
+      - Input schema: product_id (required), force (boolean, default false for trash)\
+      - DELETE to /wp-json/wc/v3/products/\{id\}\
+      - Confirm deletion success\
+\
+   f) bulk_update_products:\
+      - Input schema: updates array with \{product_id, fields to update\}\
+      - Batch POST to /wp-json/wc/v3/products/batch\
+      - Limit to 100 products per batch\
+      - Return success/failure for each product\
+\
+2. Create src/services/woocommerce-api.ts service class:\
+   - Implement WooCommerceAPIClient with methods for each REST endpoint\
+   - Add authentication using WordPress auth headers\
+   - Implement retry logic with exponential backoff\
+   - Add request/response logging\
+   - Handle WooCommerce-specific error codes\
+\
+3. Error handling:\
+   - Handle "product not found" (404)\
+   - Handle "insufficient permissions" (403)\
+   - Handle "invalid product data" (400)\
+   - Handle rate limiting (429)\
+   - Provide helpful error messages to LLM\
+\
+4. Add validation:\
+   - Prices must be positive decimals\
+   - Stock quantities must be non-negative integers\
+   - SKU must be unique (check before creating)\
+   - Product type must be valid WooCommerce type\
+   - Categories must exist before assignment\
+\
+5. Include JSDoc with examples for each tool.\
+\
+Reference WooCommerce REST API v3 documentation: /wp-json/wc/v3/ endpoints.\
+```\
+\
+**Prompt 2.2: Implement Order Management Tools**\
+```\
+Create WooCommerce order management tools in src/tools/woocommerce/orders.ts:\
+\
+1. Implement these MCP tools:\
+\
+   a) list_orders:\
+      - Input schema: per_page, page, status (pending/processing/completed/cancelled/refunded), customer_id, date_after, date_before, orderby, order\
+      - GET from /wp-json/wc/v3/orders\
+      - Return order summaries: id, number, customer name, total, status, date_created\
+      - Implement intelligent pagination (warn if result set is large)\
+\
+   b) get_order:\
+      - Input schema: order_id (required)\
+      - GET from /wp-json/wc/v3/orders/\{id\}\
+      - Return complete order details: line items, shipping, billing, totals, customer notes\
+\
+   c) update_order_status:\
+      - Input schema: order_id (required), status (required: pending/processing/on-hold/completed/cancelled/refunded/failed)\
+      - Validate status transition is valid (e.g., can't go from refunded to processing)\
+      - PUT to /wp-json/wc/v3/orders/\{id\}\
+      - Optionally send customer email notification\
+      - Log status change with timestamp\
+\
+   d) create_refund:\
+      - Input schema: order_id (required), amount (optional, defaults to full), reason (optional), line_items (optional for partial refunds)\
+      - Validate order is in refundable state\
+      - POST to /wp-json/wc/v3/orders/\{order_id\}/refunds\
+      - Handle partial vs full refunds\
+      - Return refund ID and updated order status\
+\
+   e) add_order_note:\
+      - Input schema: order_id (required), note (required), customer_note (boolean, default false)\
+      - POST to /wp-json/wc/v3/orders/\{order_id\}/notes\
+      - Validate note is not empty\
+      - Return note ID\
+\
+2. Implement business logic validations:\
+   - Verify order exists before operations\
+   - Check order status before allowing refunds (can't refund pending orders)\
+   - Validate refund amount doesn't exceed order total\
+   - Ensure customer_id exists if filtering by customer\
+\
+3. Add safety checks:\
+   - Warn before processing refunds (high-value operation)\
+   - Require confirmation for status changes to "cancelled" or "refunded"\
+   - Log all order modifications with user context\
+\
+4. Implement order search functionality:\
+   - Search by order number\
+   - Search by customer email\
+   - Search by product ID in line items\
+   - Search by date range\
+\
+5. Error handling:\
+   - Handle "order not found"\
+   - Handle "invalid status transition"\
+   - Handle "refund amount exceeds order total"\
+   - Handle payment gateway errors\
+\
+Reference WooCommerce Orders API: /wp-json/wc/v3/orders endpoints.\
+```\
+\
+**Prompt 2.3: Implement Customer Management Tools**\
+```\
+Create WooCommerce customer management tools in src/tools/woocommerce/customers.ts:\
+\
+1. Implement these MCP tools:\
+\
+   a) list_customers:\
+      - Input schema: per_page, page, search (email or name), role (customer/subscriber/etc), orderby, order\
+      - GET from /wp-json/wc/v3/customers\
+      - Return customer summaries: id, email, first_name, last_name, total_spent, orders_count\
+\
+   b) get_customer:\
+      - Input schema: customer_id (required)\
+      - GET from /wp-json/wc/v3/customers/\{id\}\
+      - Return complete customer profile: billing address, shipping address, order history, total spent\
+      - Include last order date and average order value\
+\
+   c) update_customer:\
+      - Input schema: customer_id (required), email, first_name, last_name, billing (address object), shipping (address object), meta_data\
+      - Validate email format and uniqueness\
+      - PUT to /wp-json/wc/v3/customers/\{id\}\
+      - Handle address updates carefully\
+\
+   d) create_customer:\
+      - Input schema: email (required), first_name, last_name, username (auto-generate if not provided), billing, shipping\
+      - Validate email is unique\
+      - Validate username is unique\
+      - POST to /wp-json/wc/v3/customers\
+      - Generate strong temporary password\
+      - Optionally send welcome email\
+\
+2. Add customer analytics helpers:\
+   - Calculate customer lifetime value (LTV)\
+   - Identify top customers by order count or spend\
+   - Get customer order history with summaries\
+\
+3. Privacy and security:\
+   - Never log customer emails or addresses\
+   - Redact sensitive data in error messages\
+   - Implement proper GDPR considerations (don't expose unnecessary PII to LLM)\
+   - Add note about data privacy when returning customer info\
+\
+4. Validation:\
+   - Email must be valid format and unique\
+   - Username must be alphanumeric and unique\
+   - Phone numbers should be validated if provided\
+   - Postal codes should match country format\
+\
+5. Error handling:\
+   - Handle "customer not found"\
+   - Handle "duplicate email"\
+   - Handle "duplicate username"\
+   - Handle "invalid email format"\
+\
+Reference WooCommerce Customers API: /wp-json/wc/v3/customers endpoints.\
+```\
+\
+***\
+\
+### Phase 3: WordPress Core & Plugin Management Tools\
+\
+**Prompt 3.1: Implement Plugin Management Tools**\
+```\
+Create WordPress plugin management tools in src/tools/wordpress/plugins.ts:\
+\
+1. Implement these MCP tools:\
+\
+   a) list_plugins:\
+      - Input schema: status (active/inactive/all, default all), search\
+      - GET from /wp-json/wp/v2/plugins\
+      - Return plugin list: slug, name, version, status, author, description_short\
+\
+   b) activate_plugin:\
+      - Input schema: plugin_slug (required)\
+      - Validate plugin exists and is installed\
+      - POST to /wp-json/wp/v2/plugins/\{plugin_slug\}\
+      - Handle activation errors (conflicts, missing dependencies)\
+      - Return activation status\
+\
+   c) deactivate_plugin:\
+      - Input schema: plugin_slug (required)\
+      - Validate plugin is currently active\
+      - DELETE to /wp-json/wp/v2/plugins/\{plugin_slug\}\
+      - Check for dependent plugins before deactivating\
+      - Return deactivation status\
+\
+   d) install_plugin:\
+      - Input schema: plugin_slug (required, from wordpress.org)\
+      - POST to /wp-json/wp/v2/plugins\
+      - Download from WordPress repository\
+      - Handle installation errors (disk space, permissions)\
+      - Return installation status and plugin info\
+\
+   e) update_plugin:\
+      - Input schema: plugin_slug (required)\
+      - PUT to /wp-json/wp/v2/plugins/\{plugin_slug\}\
+      - Check if update is available first\
+      - Create backup warning before updating\
+      - Return update status and new version\
+\
+   f) delete_plugin:\
+      - Input schema: plugin_slug (required)\
+      - Ensure plugin is deactivated first\
+      - DELETE to /wp-json/wp/v2/plugins/\{plugin_slug\}\
+      - Warn about permanent deletion\
+      - Return deletion status\
+\
+2. Safety mechanisms:\
+   - Never allow deactivation of critical plugins (this MCP server's authentication plugin, WooCommerce)\
+   - Warn before updating plugins on production sites\
+   - Require confirmation for plugin deletion\
+   - Log all plugin operations\
+\
+3. Dependency checking:\
+   - Check plugin dependencies before activation\
+   - Warn if activating plugin will disable another\
+   - Check PHP version requirements\
+   - Check WordPress version compatibility\
+\
+4. Error handling:\
+   - Handle "plugin not found"\
+   - Handle "insufficient permissions"\
+   - Handle "plugin already active/inactive"\
+   - Handle "installation failed" (network, disk space, etc.)\
+   - Handle "update failed" with rollback suggestion\
+\
+5. Create src/services/wordpress-api.ts service class:\
+   - Implement WordPressAPIClient for core WordPress endpoints\
+   - Separate from WooCommerce API client\
+   - Share authentication mechanism\
+   - Add WordPress-specific error handling\
+\
+Reference WordPress Plugin API: /wp-json/wp/v2/plugins endpoints (requires WordPress 5.5+).\
+```\
+\
+**Prompt 3.2: Implement Site Settings Management Tools**\
+```\
+Create WordPress site settings tools in src/tools/wordpress/settings.ts:\
+\
+1. Implement these MCP tools:\
+\
+   a) get_site_settings:\
+      - Input schema: none\
+      - GET from /wp-json/wp/v2/settings\
+      - Return site settings: title, description, url, email, timezone, date_format, time_format, language, default_category, default_post_format\
+\
+   b) update_site_title:\
+      - Input schema: title (required), description (optional)\
+      - Validate title is not empty and under 256 characters\
+      - POST to /wp-json/wp/v2/settings\
+      - Return updated title\
+\
+   c) update_permalink_structure:\
+      - Input schema: permalink_structure (required: /%postname%/, /%year%/%monthnum%/%day%/%postname%/, etc.)\
+      - Validate permalink structure is valid WordPress format\
+      - POST to /wp-json/wp/v2/settings\
+      - Warn about SEO impact of changing permalinks\
+      - Return updated structure\
+\
+   d) get_site_health:\
+      - GET from /wp-json/wp-site-health/v1/tests/background-updates (and other health checks)\
+      - Aggregate health status: PHP version, database version, HTTPS status, debug mode, write permissions\
+      - Return health score and critical issues\
+\
+2. Additional setting management:\
+   - Timezone settings (validate against PHP timezone list)\
+   - Date/time format settings\
+   - Default category and post format\
+   - Posts per page settings\
+   - Comment settings (allow/disallow, moderation)\
+\
+3. Safety checks:\
+   - Warn before changing permalink structure (breaks existing links)\
+   - Validate email format for admin email changes\
+   - Prevent setting empty site title\
+   - Check timezone is valid before applying\
+\
+4. Read-only settings (do not expose for modification):\
+   - Database version\
+   - PHP version\
+   - WordPress version\
+   - Server information\
+\
+5. Error handling:\
+   - Handle "setting not found"\
+   - Handle "invalid setting value"\
+   - Handle "read-only setting"\
+   - Handle "insufficient permissions"\
+\
+Reference WordPress Settings API: /wp-json/wp/v2/settings endpoint.\
+```\
+\
+**Prompt 3.3: Implement Content Management Tools**\
+```\
+Create WordPress content management tools in src/tools/wordpress/posts.ts:\
+\
+1. Implement these MCP tools:\
+\
+   a) create_post:\
+      - Input schema: title (required), content (required), status (draft/publish/pending), excerpt, categories, tags, featured_media_id\
+      - Validate title and content are not empty\
+      - POST to /wp-json/wp/v2/posts\
+      - Return post ID and permalink\
+\
+   b) update_post:\
+      - Input schema: post_id (required), plus all fields from create_post (optional)\
+      - Validate post exists\
+      - PUT to /wp-json/wp/v2/posts/\{id\}\
+      - Support partial updates\
+      - Return updated post info\
+\
+   c) list_posts:\
+      - Input schema: per_page, page, status, search, author, categories, tags, orderby, order\
+      - GET from /wp-json/wp/v2/posts\
+      - Return post summaries: id, title, excerpt, status, date, author, link\
+      - Support filtering and searching\
+\
+   d) delete_post:\
+      - Input schema: post_id (required), force (boolean, default false for trash)\
+      - Validate post exists\
+      - DELETE to /wp-json/wp/v2/posts/\{id\}\
+      - Move to trash by default, permanent delete if force=true\
+      - Return deletion status\
+\
+2. Support for different post types:\
+   - Posts (blog posts)\
+   - Pages (static pages)\
+   - Custom post types (if registered)\
+\
+3. Category and tag management:\
+   - Create new categories if they don't exist\
+   - Create new tags if they don't exist\
+   - Validate category/tag IDs\
+\
+4. Content validation:\
+   - Strip malicious scripts from content\
+   - Validate HTML is well-formed (optional, WP does this)\
+   - Check content length is reasonable\
+   - Validate featured image ID exists\
+\
+5. Error handling:\
+   - Handle "post not found"\
+   - Handle "category not found"\
+   - Handle "invalid post status"\
+   - Handle "insufficient permissions" (can user publish?)\
+\
+Reference WordPress Posts API: /wp-json/wp/v2/posts endpoints.\
+```\
+\
+***\
+\
+### Phase 4: Testing & Security Hardening\
+\
+**Prompt 4.1: Create Integration Test Suite**\
+```\
+Create comprehensive integration tests in tests/integration/:\
+\
+1. Set up test environment:\
+   - Create test-setup.ts that initializes test WordPress instance\
+   - Use environment variables for test site URL (WORDPRESS_TEST_URL)\
+   - Create test user with appropriate permissions\
+   - Clean up test data after each test suite\
+\
+2. Create product-tests.ts:\
+   - Test create_product with valid data\
+   - Test create_product with invalid data (expect validation errors)\
+   - Test update_product modifies correct fields\
+   - Test list_products returns correct results\
+   - Test bulk_update_products handles partial failures\
+   - Test delete_product removes product\
+\
+3. Create order-tests.ts:\
+   - Test list_orders with various filters\
+   - Test get_order returns complete data\
+   - Test update_order_status transitions\
+   - Test create_refund full and partial\
+   - Test add_order_note internal and customer-facing\
+\
+4. Create customer-tests.ts:\
+   - Test create_customer with valid data\
+   - Test duplicate email handling\
+   - Test update_customer modifies correct fields\
+   - Test list_customers search functionality\
+\
+5. Create plugin-tests.ts:\
+   - Test list_plugins returns correct status\
+   - Test activate/deactivate cycle\
+   - Test cannot deactivate critical plugins\
+   - Test install_plugin from WordPress.org\
+\
+6. Create auth-tests.ts:\
+   - Test valid authentication succeeds\
+   - Test invalid credentials fail gracefully\
+   - Test rate limiting triggers correctly\
+   - Test connection retry logic\
+\
+7. Use Jest or Vitest as test framework:\
+   - Configure test timeouts (API calls may be slow)\
+   - Mock WordPress responses for unit tests\
+   - Use real API for integration tests\
+   - Generate code coverage reports\
+\
+8. Add test utilities:\
+   - Create test data generators (fake products, orders, customers)\
+   - Create cleanup helpers (delete test data)\
+   - Create assertion helpers (verify MCP response format)\
+\
+Run tests with: npm test\
+Generate coverage with: npm run test:coverage\
+```\
+\
+**Prompt 4.2: Implement Security Hardening**\
+```\
+Implement security hardening across the codebase:\
+\
+1. Create src/utils/security.ts with security utilities:\
+   - sanitizeForLog(data: any): Redact sensitive fields (passwords, tokens, emails, addresses)\
+   - detectInjectionAttempt(input: string): Check for SQL, XSS, command injection patterns\
+   - validateOrigin(url: string): Ensure URL is from expected domain\
+   - rateLimit(identifier: string, limit: number, windowMs: number): Implement rate limiting\
+\
+2. Update src/auth/wordpress-auth.ts:\
+   - Implement credential rotation (warn if credentials are old)\
+   - Add connection health monitoring\
+   - Implement circuit breaker pattern (stop trying if API is down)\
+   - Add exponential backoff with jitter\
+\
+3. Create security audit script tests/security/security-audit.ts:\
+   - Check for hardcoded credentials in code\
+   - Verify all inputs are validated\
+   - Ensure all API responses are sanitized\
+   - Check error messages don't leak sensitive info\
+   - Verify logging doesn't contain PII\
+   - Check rate limiting is enforced\
+\
+4. Implement input sanitization review:\
+   - Audit all tool handlers for input validation\
+   - Ensure validation happens before API calls\
+   - Verify allowlist-based validation (not blocklist)\
+   - Check for path traversal prevention\
+   - Verify SQL injection prevention\
+\
+5. Add security headers and configurations:\
+   - Implement request timeouts (prevent DoS)\
+   - Add request size limits\
+   - Implement connection pooling with limits\
+   - Add TLS/SSL certificate validation\
+\
+6. Create security documentation in docs/SECURITY.md:\
+   - Document authentication setup\
+   - Explain rate limiting configuration\
+   - Provide security best practices\
+   - Include incident response procedures\
+   - Add vulnerability reporting instructions\
+\
+7. Implement audit logging:\
+   - Log all authentication attempts\
+   - Log all high-risk operations (delete, refund)\
+   - Log all validation failures\
+   - Include timestamp, user context, IP (if available)\
+   - Never log sensitive data (passwords, tokens, PII)\
+\
+8. Add environment variable validation:\
+   - Check all required env vars are present\
+   - Validate URLs are HTTPS (not HTTP) in production\
+   - Ensure passwords meet minimum complexity\
+   - Validate configuration on startup\
+\
+Run security audit with: npm run security:audit\
+```\
+\
+**Prompt 4.3: Create Production Deployment Configuration**\
+```\
+Create production deployment configuration and documentation:\
+\
+1. Create docker/Dockerfile for containerization:\
+   - Use official Node.js LTS image (node:20-alpine)\
+   - Install production dependencies only\
+   - Run as non-root user\
+   - Set up health check endpoint\
+   - Configure proper signal handling\
+\
+2. Create docker-compose.yml for orchestration:\
+   - Define MCP server service\
+   - Set up environment variables\
+   - Configure volume mounts for logs\
+   - Set up network isolation\
+   - Add restart policies\
+\
+3. Create deployment/kubernetes/ configurations:\
+   - Deployment manifest with resource limits\
+   - Service definition\
+   - ConfigMap for non-sensitive configuration\
+   - Secret for credentials\
+   - Horizontal Pod Autoscaler\
+   - Network policies\
+\
+4. Create docs/DEPLOYMENT.md documentation:\
+   - Prerequisites (Node.js version, WordPress version, WooCommerce version)\
+   - WordPress setup instructions (enable Application Passwords)\
+   - Environment variable reference (all variables documented)\
+   - Installation steps (npm install, build, start)\
+   - Configuration options\
+   - SSL/TLS setup for SSE transport\
+   - Reverse proxy setup (nginx example)\
+   - Monitoring setup (logs, health checks)\
+\
+5. Create production .env.production file:\
+   - Set LOG_LEVEL=info (not debug)\
+   - Set NODE_ENV=production\
+   - Configure rate limits appropriately\
+   - Set connection timeouts\
+   - Enable audit logging\
+\
+6. Create monitoring configuration:\
+   - Set up Winston transports for production (file, syslog, or external service)\
+   - Configure log rotation\
+   - Set up health check endpoint at /health\
+   - Add Prometheus metrics export (optional)\
+   - Create alerting rules for errors\
+\
+7. Create backup and recovery procedures:\
+   - Document WordPress backup requirements\
+   - Explain credential backup/rotation\
+   - Provide recovery steps for common failures\
+   - Include rollback procedures\
+\
+8. Create CI/CD pipeline (.github/workflows/deploy.yml):\
+   - Run tests on push\
+   - Run security audit\
+   - Build Docker image\
+   - Deploy to staging\
+   - Deploy to production (manual approval)\
+\
+9. Create docs/CLAUDE_SETUP.md:\
+   - Instructions for configuring Claude Desktop to use this MCP server\
+   - Example claude_desktop_config.json configuration\
+   - Testing commands to verify connection\
+   - Troubleshooting common issues\
+\
+10. Create README.md with:\
+    - Project overview and features\
+    - Quick start guide\
+    - Architecture diagram\
+    - API documentation links\
+    - Contributing guidelines\
+    - License information\
+\
+Deploy with: docker-compose up -d\
+Monitor with: docker logs -f wordpress-woocommerce-mcp\
+```\
+\
+**Prompt 4.4: Create User Documentation and Examples**\
+```\
+Create comprehensive user documentation and example prompts:\
+\
+1. Create docs/USER_GUIDE.md:\
+   - Introduction to what the MCP server enables\
+   - Natural language examples for each tool\
+   - Expected LLM responses for common queries\
+   - Limitations and unsupported operations\
+   - Best practices for prompt engineering\
+\
+2. Create docs/EXAMPLES.md with real-world scenarios:\
+   \
+   a) E-commerce operations:\
+      - "Show me all pending orders from the last 7 days"\
+      - "Create a new product: Blue Cotton T-Shirt, size M, price $29.99, category Clothing"\
+      - "Update order #12345 status to completed and add a note: 'Shipped via FedEx'"\
+      - "List all customers who spent more than $500"\
+   \
+   b) Site management:\
+      - "What plugins are currently active on my site?"\
+      - "Install and activate the WP Mail SMTP plugin"\
+      - "Update my site title to 'My Awesome Store'"\
+      - "Show me the site health status"\
+   \
+   c) Content management:\
+      - "Create a draft blog post about summer fashion trends"\
+      - "List all published posts from June 2025"\
+      - "Update post #789 to change the title"\
+   \
+   d) Analytics and reporting:\
+      - "Show me my top 10 selling products this month"\
+      - "Find orders that need fulfillment (status: processing)"\
+      - "List products that are out of stock"\
+\
+3. Create docs/TROUBLESHOOTING.md:\
+   - Common error messages and solutions\
+   - WordPress permission issues\
+   - Authentication failures\
+   - Rate limiting errors\
+   - Network connectivity problems\
+   - Plugin conflicts\
+\
+4. Create docs/API_REFERENCE.md:\
+   - Complete tool reference with all parameters\
+   - Input schemas for each tool\
+   - Output format examples\
+   - Error codes and meanings\
+   - Rate limits per tool\
+\
+5. Create example scripts in examples/:\
+   - example-claude-session.txt: Full conversation example\
+   - example-perplexity-queries.txt: Perplexity-specific examples\
+   - example-bulk-operations.txt: Batch operation examples\
+\
+6. Create docs/SECURITY_GUIDE.md for end users:\
+   - How to create WordPress Application Passwords\
+   - Credential storage best practices\
+   - When to rotate credentials\
+   - What permissions the MCP server needs\
+   - How to audit MCP server activity in WordPress\
+   - GDPR and privacy considerations\
+\
+7. Create video tutorial script (docs/VIDEO_SCRIPT.md):\
+   - Setup walkthrough\
+   - Basic operations demonstration\
+   - Advanced use cases\
+   - Troubleshooting common issues\
+\
+8. Create FAQ (docs/FAQ.md):\
+   - Can this work with WordPress Multisite?\
+   - Does it support custom WooCommerce fields?\
+   - Can I use this with other WordPress plugins?\
+   - What's the difference between stdio and SSE transport?\
+   - How do I update to the latest version?\
+   - Can multiple LLMs connect simultaneously?\
+\
+Include screenshots and diagrams where helpful.\
+```\
+\
+***\
+\
+## Additional Recommendations\
+\
+### Security Best Practices to Emphasize\
+\
+1. **Never Trust LLM Input**: All parameters must be validated server-side[9][4]\
+2. **Use Application Passwords**: WordPress Application Passwords are more secure than JWT for this use case[10][5]\
+3. **Implement Audit Logging**: Track all high-risk operations (deletes, refunds, status changes)[11]\
+4. **Rate Limiting**: Prevent abuse with per-tool rate limits[12]\
+5. **Principle of Least Privilege**: MCP server should use WordPress user with minimal required permissions[13]\
+\
+### MCP-Specific Considerations\
+\
+1. **Transport Choice**: Use stdio for local development, SSE for remote deployments[14][3]\
+2. **Tool Discovery**: LLMs perform better when tool descriptions are clear and concise[15]\
+3. **Error Messages**: Return actionable errors that help the LLM retry correctly[16]\
+4. **Context Limits**: Be mindful of large responses (product lists, order details) that may exceed LLM context windows[15]\
+\
+### WordPress/WooCommerce Specifics\
+\
+1. **API Versioning**: Use `/wp-json/wc/v3/` for WooCommerce and `/wp-json/wp/v2/` for WordPress[7][8]\
+2. **Batch Operations**: WooCommerce supports batch endpoints for bulk operations[7]\
+3. **Webhook Integration**: Consider adding webhook support for real-time updates (Phase 5 future work)\
+4. **Custom Fields**: WooCommerce meta_data fields allow extensibility for custom requirements\
+\
+This architecture provides a production-ready foundation for your WordPress/WooCommerce MCP server. Each phase builds incrementally, allowing you to test thoroughly before proceeding. The security-first approach ensures your e-commerce site remains protected while enabling powerful LLM-driven management capabilities.[17][16]\
+\
+Sources\
+[1] GitHub - modelcontextprotocol/typescript-sdk: The official TypeScript SDK for Model Context Protocol servers and clients https://github.com/modelcontextprotocol/typescript-sdk\
+[2] modelcontextprotocol/sdk https://www.npmjs.com/package/@modelcontextprotocol/sdk\
+[3] MCP Server Transports: STDIO & SSE https://docs.aicockpit.ai/features/mcp/server-transports\
+[4] MCP Input Validation: Techniques & Best Practices 2025 https://www.byteplus.com/en/topic/541210\
+[5] JWT Authentication for WP REST API \'96 WordPress plugin https://wordpress.org/plugins/jwt-authentication-for-wp-rest-api/\
+[6] JWT Authentication for WordPress REST API | Token ... https://jwtauth.pro\
+[7] A Comprehensive Guide to WooCommerce REST API ... https://neilmatthews.com/woocommerce-rest-api-endpoints/\
+[8] How to Get WooCommerce Orders via REST API - Andr\'e9s Vega https://andvega.com/blog/how-to-get-woocommerce-orders-via-rest-api/\
+[9] Implementing Strong... https://www.mcpevals.io/blog/mcp-security-best-practices\
+[10] REST API Authentication for WP \'96 JWT Auth and more https://wordpress.org/plugins/wp-rest-api-authentication/\
+[11] Empowering Robust Security Measures in Node.js-Based REST APIs by JWT Tokens and Password Hashing: Safeguarding Cyber World https://amresearchreview.com/index.php/Journal/article/view/150\
+[12] SECURITY OF REST API: THREATS AND PROTECTION METHODS https://ists.knu.ua//article/view/3749\
+[13] Scalable Microservice Architecture for Secure E-Commerce Using REST, JWT, and Kafka https://ieeexplore.ieee.org/document/11294837/\
+[14] MCP Server Transports: STDIO, Streamable HTTP & SSE https://docs.roocode.com/features/mcp/server-transports\
+[15] MCPToolBench++: A Large Scale AI Agent Model Context Protocol MCP Tool Use Benchmark https://arxiv.org/abs/2508.07575\
+[16] Model Context Protocol (MCP) at First Glance: Studying the Security and Maintainability of MCP Servers https://arxiv.org/abs/2506.13538\
+[17] MCP Safety Audit: LLMs with the Model Context Protocol Allow Major\
+  Security Exploits https://arxiv.org/html/2504.03767v2\
+[18] The future of seamless generative AI and tool integration: Exploring the model context protocol https://wjaets.com/node/987\
+[19] Inside the MCP Protocol: Revolutionizing data communication and system interoperability https://journalwjarr.com/node/1348\
+[20] Model \uc0\u1057 ontext Protocol: \u1082 \u1086 \u1085 \u1094 \u1077 \u1087 \u1090 \u1091 \u1072 \u1083 \u1100 \u1085 \u1110  \u1079 \u1072 \u1089 \u1072 \u1076 \u1080  \u1090 \u1072  \u1088 \u1077 \u1072 \u1083 \u1110 \u1079 \u1072 \u1094 \u1110 \u1103  \u1085 \u1072  Java http://cit.lntu.edu.ua/index.php/cit/article/view/825\
+[21] CIViC MCP: Integrating Large Language Models with the Clinical Interpretations of Variants in Cancer http://biorxiv.org/lookup/doi/10.1101/2025.10.13.682185\
+[22] Technical Implementation of Tippy: Multi-Agent Architecture and System Design for Drug Discovery Laboratory Automation https://arxiv.org/abs/2507.17852\
+[23] Social Network Analysis applied to Marvel Crisis Protocol https://sol.sbc.org.br/index.php/sbgames/article/view/37382\
+[24] Queryable AAS Graphs for AI Agents: An Event-Driven Knowledge Graph Integration for AAS Environments https://ieeexplore.ieee.org/document/11205691/\
+[25] AI Timeline: 2025-2030+ https://s-rsa.com/index.php/agi/article/view/16375\
+[26] MCP-Solver: Integrating Language Models with Constraint Programming\
+  Systems https://arxiv.org/pdf/2501.00539.pdf\
+[27] REACT: Distributed Mobile Microservice Execution Enabled by Efficient\
+  Inter-Process Communication http://arxiv.org/pdf/2101.00902.pdf\
+[28] InstructMPC: A Human-LLM-in-the-Loop Framework for Context-Aware Control https://arxiv.org/html/2504.05946v2\
+[29] Model Context Protocol (MCP): Landscape, Security Threats, and Future\
+  Research Directions https://arxiv.org/pdf/2503.23278.pdf\
+[30] Automatic Code Generation of MVC Web Applications https://www.mdpi.com/2073-431X/9/3/56/pdf\
+[31] M$^3$PC: Test-time Model Predictive Control for Pretrained Masked\
+  Trajectory Model https://arxiv.org/html/2412.05675v2\
+[32] Language-Based Security for Low-Level MPC https://arxiv.org/html/2407.16504v1\
+[33] GitHub - cliffhall/mcp-typescript-sdk: The official Typescript SDK for Model Context Protocol servers and clients https://github.com/cliffhall/mcp-typescript-sdk\
+[34] SDKs https://modelcontextprotocol.io/docs/sdk\
+[35] How to build MCP servers with TypeScript SDK - DEV Community https://dev.to/shadid12/how-to-build-mcp-servers-with-typescript-sdk-1c28\
+[36] GitHub - modelcontextprotocol/typescript-sdk: The official Typescript SDK for Model Context Protocol servers and clients https://github.com/modelcontextprotocol/typescript-sdk?tab=readme-ov-file\
+[37] Authenticating to the WooCommerce REST API with ... https://neilmatthews.com/authenticating-to-the-woocommerce-rest-api/\
+[38] Strengthening Web Application Security through Email Verification and JWT Authentication https://uet.edu.al/ingenious/articles/strengthening-web-application-security-through-email-verification-and-jwt-authentication/\
+[39] Managing a Secure JSON Web Token Implementation By Handling Cryptographic Key Management for JWT Signature in REST API: : A survey https://www.americaspg.com/articleinfo/2/show/688\
+[40] PERANCANGAN APPLICATION PROGRAMMING INTERFACE PADA WEBSITE SAHEB MENGGUNAKAN ARSITEKTUR REST https://jurnal.kharisma.ac.id/kharismatech/article/view/529\
+[41] Development Authentication and Authorization Systems of Multi Information Systems Based REst API and Auth Token http://journal.umg.ac.id/index.php/innovation/article/view/1927\
+[42] Managing a Secure Refresh Token Implementation with JSON Web Token in REST API https://www.americaspg.com/articleinfo/20/show/707\
+[43] Improving the Security and Reliability of SDN Controller REST APIs Using JSON Web Token (JWT) with OpenID and auth2.0 https://ieeexplore.ieee.org/document/10599643/\
+[44] Perancangan Application Programming Interface (API) Berbasis Web Menggunakan Gaya Arsitektur Representational State Transfer (REST) Untuk Pengembangan Sistem Informasi Administrasi Pasien Klinik Perawatan Kulit https://jurnal.fmipa.unila.ac.id/index.php/komputasi/article/view/1554\
+[45] A security analysis of authentication and authorization implemented in web applications based on the REST architecture https://ph.pollub.pl/index.php/jcsi/article/download/1925/1977\
+[46] Transitioning GlideinWMS, a multi domain distributed workload manager, from GSI proxies to tokens and other granular credentials https://www.epj-conferences.org/articles/epjconf/pdf/2024/05/epjconf_chep2024_04051.pdf\
+[47] A Comprehensive Formal Security Analysis of OAuth 2.0 https://arxiv.org/pdf/1601.01229.pdf\
+[48] The Emperor is Now Clothed: A Secure Governance Framework for Web User\
+  Authentication through Password Managers http://arxiv.org/pdf/2407.07205.pdf\
+[49] "Make Them Change it Every Week!": A Qualitative Exploration of Online\
+  Developer Advice on Usable and Secure Authentication https://arxiv.org/pdf/2309.00744.pdf\
+[50] Securing Password Authentication for Web-based Applications https://arxiv.org/pdf/2011.06257.pdf\
+[51] Applying Spring Security Framework with KeyCloak-Based OAuth2 to Protect Microservice Architecture APIs: A Case Study https://www.mdpi.com/1424-8220/22/5/1703/pdf\
+[52] Recursive Augmented Fernet (RAF) Token: Alleviating the Pain of Stolen\
+  Tokens https://arxiv.org/pdf/2312.08086.pdf\
+[53] WP-API/jwt-auth: Enable JSON Web Token authentication ... https://github.com/WP-API/jwt-auth\
+[54] Secure Your WordPress REST API with JWT Authentication: A Step-by-Step Guide | WordPress | E2 https://www.youtube.com/watch?v=_29tWbeJWPc\
+[55] WordPress REST API Authenticaion | JWT Authentication https://developers.miniorange.com/docs/rest-api-authentication/wordpress/jwt-authentication\
+}
